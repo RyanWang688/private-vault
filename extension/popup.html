@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>密匣快捷保存</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header class="head">
+    <img src="icons/icon-32.png" alt="" width="24" height="24">
+    <div>
+      <h1>保存到密匣</h1>
+      <p id="sub">将当前网站账号加密写入个人保险库</p>
+    </div>
+  </header>
+
+  <form id="form" autocomplete="off">
+    <label class="field">
+      <span>名称</span>
+      <input type="text" id="title" placeholder="例如：GitHub" required>
+    </label>
+
+    <label class="field">
+      <span>账号 / 邮箱</span>
+      <input type="text" id="username" placeholder="用户名、邮箱或手机号">
+    </label>
+
+    <label class="field">
+      <span>密码</span>
+      <div class="pw-row">
+        <input type="password" id="password" placeholder="输入或自动读取页面密码">
+        <button type="button" id="gen-pw" class="text-btn" title="生成 20 位强密码并自动填入网页密码框">生成并填入</button>
+        <button type="button" id="toggle-pw" class="text-btn">显示</button>
+      </div>
+    </label>
+
+    <label class="field">
+      <span>网址</span>
+      <input type="url" id="url" placeholder="https://">
+    </label>
+
+    <label class="field">
+      <span>备注（可选）</span>
+      <input type="text" id="note" placeholder="补充说明">
+    </label>
+
+    <p id="err" class="err" role="alert"></p>
+
+    <button type="submit" id="save-btn" class="primary">保存到密匣</button>
+  </form>
+
+  <footer class="foot">
+    <label class="toggle">
+      <input type="checkbox" id="auto-prompt" checked>
+      <span>注册/登录时自动提示</span>
+    </label>
+    <div class="foot-links">
+      <button type="button" id="unignore-btn" class="link-btn" hidden>恢复此网站提示</button>
+      <button type="button" id="open-vault" class="link-btn">打开密匣</button>
+    </div>
+  </footer>
+
+  <script src="popup.js"></script>
+</body>
+</html>

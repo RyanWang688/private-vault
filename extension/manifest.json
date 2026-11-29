@@ -1,0 +1,44 @@
+{
+  "manifest_version": 3,
+  "name": "密匣快捷保存",
+  "version": "1.1.0",
+  "description": "注册或登录网站时自动提示，一键将账号密码安全保存到你的密匣保险库",
+  "permissions": ["storage", "tabs"],
+  "icons": {
+    "32": "icons/icon-32.png",
+    "192": "icons/icon-192.png"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "保存到密匣",
+    "default_icon": {
+      "32": "icons/icon-32.png",
+      "192": "icons/icon-192.png"
+    }
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": ["http://*/*", "https://*/*"],
+      "exclude_matches": ["https://ryanwang688.github.io/private-vault/*"],
+      "js": ["capture.js"],
+      "run_at": "document_idle",
+      "all_frames": true
+    },
+    {
+      "matches": ["https://ryanwang688.github.io/private-vault/*"],
+      "js": ["vault-bridge.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "commands": {
+    "_execute_action": {
+      "suggested_key": {
+        "default": "Alt+Shift+V"
+      },
+      "description": "打开密匣快捷保存弹窗"
+    }
+  }
+}

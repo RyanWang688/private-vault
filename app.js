@@ -261,7 +261,9 @@
     env: null, key: null, hdr: null, secret: null, data: null, dirty: false,
     filter: { kind: 'all' }, query: '', view: 'cards', sort: 'updated', drawer: null,
     urls: new Map(), pages: new Map(), graph: null, graphTags: true, graphSig: null, fresh: null, dragOut: false, idle: 0,
+    pendingExt: null,
   };
+  const seenExtReqs = new Set();
   const byId = (id) => S.data && S.data.items.find((i) => i.id === id);
   const findByTitle = (t) => { const k = t.trim().toLowerCase(); return S.data.items.find((i) => (i.title || '').trim().toLowerCase() === k); };
 
@@ -455,7 +457,9 @@
     if (mode === 'unlock') {
       const needSecret = S.env.v === 2 && !(S.secret && S.secret.kid === S.env.kid);
       $('#secret-wrap').hidden = !needSecret;
-      $('#unlock-lead').textContent = needSecret ? '这台设备第一次打开，需要主密码和秘密钥匙' : '输入主密码打开保险箱';
+      $('#unlock-lead').textContent = (S.pendingExt && !msg)
+        ? '解锁后将自动保存「' + (S.pendingExt.title || '新账号') + '」'
+        : (needSecret ? '这台设备第一次打开，需要主密码和秘密钥匙' : '输入主密码打开保险箱');
       $('#unlock-err').textContent = msg || '';
       $('#unlock-meta').textContent = S.env.saved ? '最后保存于 ' + fmtDate(S.env.saved) : '';
       $('#unlock-pw').value = '';
@@ -564,6 +568,11 @@
     buildAddMenu();
     setView(S.view, true);
     bumpIdle();
+    if (S.pendingExt) {
+      const p = S.pendingExt;
+      S.pendingExt = null;
+      await applyExtLogin(p);
+    }
   }
 
   function lock(msg) {
@@ -1791,6 +1800,90 @@
     dset.close();
     lock('已加载 GitHub 上的版本，请解锁');
   });
+  // ================= 浏览器插件桥接 =================
+  function hostOf(u) {
+    try { return new URL(/^https?:\/\//i.test(u) ? u : 'https://' + u).hostname.toLowerCase(); } catch { return ''; }
+  }
+  function sanitizeExtPayload(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    const str = (v, max) => typeof v === 'string' ? v.slice(0, max) : '';
+    const title = str(raw.title, 200).trim();
+    const username = str(raw.username, 300).trim();
+    const password = str(raw.password, 500);
+    const rawUrl = str(raw.url, 2000).trim();
+    const url = /^https?:\/\//i.test(rawUrl) ? rawUrl : '';
+    const note = str(raw.note, 2000).trim();
+    const tags = Array.isArray(raw.tags)
+      ? raw.tags.map((t) => str(t, 50).trim()).filter(Boolean).slice(0, 10)
+      : [];
+    if (!username && !password && !url) return null;
+    return { title, username, password, url, note, tags };
+  }
+  async function applyExtLogin(payload) {
+    const hTarget = hostOf(payload.url);
+    const uTarget = payload.username.toLowerCase();
+    const existing = hTarget && uTarget
+      ? S.data.items.find((x) => x.type === 'login' && hostOf(x.fields && x.fields.url) === hTarget && ((x.fields && x.fields.username) || '').trim().toLowerCase() === uTarget)
+      : null;
+    if (existing) {
+      const draft = structuredClone(existing);
+      draft.fields = draft.fields || {};
+      if (payload.password) draft.fields.password = payload.password;
+      if (!draft.fields.url && payload.url) draft.fields.url = payload.url;
+      if (!draft.note && payload.note) draft.note = payload.note;
+      openDrawer(existing.id, true, draft);
+      toast('已有该网站的此账号，已预填新密码，请确认保存');
+      return 'duplicate_prompt';
+    }
+    const it = newItem('login');
+    it.title = payload.title || hTarget || '未命名账号';
+    it.fields = {};
+    if (payload.username) it.fields.username = payload.username;
+    if (payload.password) it.fields.password = payload.password;
+    if (payload.url) it.fields.url = payload.url;
+    it.tags = payload.tags || [];
+    it.note = payload.note || '';
+    S.data.items.push(it);
+    S.fresh = new Set([it.id]);
+    await save();
+    render();
+    openDrawer(it.id, false);
+    toast('已从插件加密保存「' + it.title + '」');
+    if (it.fields.url && !it.icon) {
+      const ic = await fetchSiteIcon(it.fields.url);
+      if (ic && S.key && byId(it.id) === it) {
+        it.icon = ic;
+        await save();
+        render();
+        if (S.drawer && S.drawer.id === it.id && !S.drawer.edit) renderDrawer();
+      }
+    }
+    return 'saved';
+  }
+  window.addEventListener('message', async (e) => {
+    if (e.source !== window || e.origin !== location.origin) return;
+    if (!e.data || e.data.type !== 'PV_EXT_ADD_LOGIN') return;
+    const reqId = typeof e.data.reqId === 'string' ? e.data.reqId : '';
+    if (!reqId || seenExtReqs.has(reqId)) return;
+    const payload = sanitizeExtPayload(e.data.payload);
+    if (!payload) {
+      window.postMessage({ type: 'PV_EXT_ACK', reqId, status: 'error' }, location.origin);
+      return;
+    }
+    seenExtReqs.add(reqId);
+    if (S.key && S.data) {
+      const status = await applyExtLogin(payload);
+      window.postMessage({ type: 'PV_EXT_ACK', reqId, status }, location.origin);
+    } else {
+      S.pendingExt = payload;
+      const lead = $('#unlock-lead');
+      if (lead && !$('#screen-auth').hidden && !$('#form-unlock').hidden) {
+        lead.textContent = '解锁后将自动保存「' + (payload.title || '新账号') + '」';
+      }
+      window.postMessage({ type: 'PV_EXT_ACK', reqId, status: 'queued' }, location.origin);
+    }
+  });
+
   // ================= 启动 =================
   (async () => {
     applyTheme(getTheme());
